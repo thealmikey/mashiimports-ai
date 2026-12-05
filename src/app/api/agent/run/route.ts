@@ -14,8 +14,8 @@ const allowedExtensions = new Set(['.md', '.txt', '.csv', '.json', '.pdf']);
 const readableExtensions = new Set(['.md', '.txt', '.csv', '.json']);
 const maxFileBytes = 24_000;
 const maxRunSteps = 8;
-const hostedReadOnly = process.env.NODE_ENV === 'production';
-const workspaceDescription = hostedReadOnly ? 'Hosted Vercel demonstration · read-only fixture workspace' : 'Local Next.js server · scoped fixture workspace';
+const hostedDemo = process.env.NODE_ENV === 'production';
+const workspaceDescription = hostedDemo ? 'Hosted Vercel demonstration · isolated per-run workspace' : 'Local Next.js server · scoped fixture workspace';
 
 type RunInput = {
   apiKey?: string;
@@ -26,6 +26,7 @@ type RunInput = {
   workspaceId?: string;
   selectedFiles?: string[];
   selectedMemoryFiles?: string[];
+  memoryOverrides?: Record<string, string>;
   enabledTools?: string[];
   allowWrite?: boolean;
   allowMemoryWrite?: boolean;
@@ -132,11 +133,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 });
   }
 
-  const hostedReadOnly = process.env.NODE_ENV === 'production';
-  if (hostedReadOnly && (body.allowWrite || body.allowMemoryWrite || (body.enabledTools ?? []).some((name) => ['create_file', 'update_file', 'create_pdf_report', 'append_memory'].includes(name)))) {
-    return NextResponse.json({ error: 'The hosted live lab is read-only. Use the local lab to demonstrate saved workspace and memory writes.' }, { status: 400 });
-  }
-  const apiKey = hostedReadOnly ? body.apiKey?.trim() : body.apiKey?.trim() || process.env.OPENAI_API_KEY?.trim();
+  const apiKey = hostedDemo ? body.apiKey?.trim() : body.apiKey?.trim() || process.env.OPENAI_API_KEY?.trim();
   const prompt = body.prompt?.trim();
   const workspaceId = typeof body.workspaceId === 'string' && workspaceIds.includes(body.workspaceId as typeof workspaceIds[number])
     ? body.workspaceId
@@ -161,6 +158,10 @@ export async function POST(request: Request) {
   const inspected = new Map<string, string>();
   const changes: WorkspaceChange[] = [];
   const toolCalls: ToolTrace[] = [];
+  const ephemeralFiles = new Map<string, string>();
+  const memoryContents = new Map<string, string>();
+  const runArtifacts = new Map<string, { contentType: string; bytes: Buffer }>();
+  const memoryUpdates: { filename: string; content: string }[] = [];
   const availableTools = [
     'list_workspace_files', 'read_file',
     'list_memory_files', 'read_memory_file',
@@ -178,7 +179,7 @@ export async function POST(request: Request) {
   const recordCall = async <T>(name: string, input: unknown, fn: () => Promise<T>): Promise<T> => {
     const trace: ToolTrace = {
       tool: name,
-      method: hostedReadOnly ? 'Hosted read-only server tool · scoped fixture filesystem' : 'Local server tool · scoped workspace filesystem',
+      method: hostedDemo ? 'Hosted tool · isolated per-run fixture workspace' : 'Local server tool · scoped workspace filesystem',
       input: JSON.stringify(input),
       result: '',
       status: 'succeeded',
@@ -199,10 +200,10 @@ export async function POST(request: Request) {
 
   const listFiles = async () => {
     const entries = await readdir(workspaceRoot, { withFileTypes: true });
-    return entries
+    const files = entries
       .filter((entry) => entry.isFile() && !entry.isSymbolicLink() && !entry.name.startsWith('.') && allowedExtensions.has(path.extname(entry.name).toLowerCase()))
       .map((entry) => entry.name)
-      .sort();
+    return [...new Set([...files, ...ephemeralFiles.keys()])].sort();
   };
 
   const readSelectedFile = async (filename: string) => {
@@ -210,25 +211,33 @@ export async function POST(request: Request) {
     if (!readableExtensions.has(path.extname(safeName).toLowerCase())) throw new Error('PDF artifacts are downloadable but are not readable as text context.');
     if (!selected.has(safeName)) throw new Error(`Context file ${safeName} was not selected by the operator.`);
     const filePath = path.join(workspaceRoot, safeName);
-    const details = await lstat(filePath);
-    if (details.isSymbolicLink() || !details.isFile() || details.size > maxFileBytes) throw new Error('File is not a regular file within the lab size limit.');
-    const contents = await readFile(filePath, 'utf8');
+    let contents = ephemeralFiles.get(safeName);
+    if (contents === undefined) {
+      const details = await lstat(filePath);
+      if (details.isSymbolicLink() || !details.isFile() || details.size > maxFileBytes) throw new Error('File is not a regular file within the lab size limit.');
+      contents = await readFile(filePath, 'utf8');
+    }
     inspected.set(safeName, contents);
     return { filename: safeName, content: contents };
   };
 
-  const listMemoryFiles = async () => (await readdir(memoryRoot, { withFileTypes: true }))
-    .filter((entry) => entry.isFile() && !entry.isSymbolicLink() && !entry.name.startsWith('.'))
-    .map((entry) => entry.name)
-    .sort();
+  const listMemoryFiles = async () => {
+    const files = (await readdir(memoryRoot, { withFileTypes: true }))
+      .filter((entry) => entry.isFile() && !entry.isSymbolicLink() && !entry.name.startsWith('.'))
+      .map((entry) => entry.name);
+    return [...new Set([...files, ...memoryContents.keys()])].sort();
+  };
 
   const readMemoryFile = async (filename: string) => {
     const safeName = safeFilename(filename);
     if (!selectedMemory.has(safeName)) throw new Error(`Memory file ${safeName} was not selected by the operator.`);
     const filePath = path.join(memoryRoot, safeName);
-    const details = await lstat(filePath);
-    if (details.isSymbolicLink() || !details.isFile() || details.size > maxFileBytes) throw new Error('Memory file is not a regular file within the lab size limit.');
-    const contents = await readFile(filePath, 'utf8');
+    let contents = memoryContents.get(safeName);
+    if (contents === undefined) {
+      const details = await lstat(filePath);
+      if (details.isSymbolicLink() || !details.isFile() || details.size > maxFileBytes) throw new Error('Memory file is not a regular file within the lab size limit.');
+      contents = await readFile(filePath, 'utf8');
+    }
     inspected.set(`memory/${safeName}`, contents);
     return { filename: safeName, content: contents };
   };
@@ -270,14 +279,12 @@ export async function POST(request: Request) {
           const safeName = safeFilename(filename);
           const safeContent = formatContent(content);
           const filePath = path.join(workspaceRoot, safeName);
-          try {
-            await writeFile(filePath, safeContent, { encoding: 'utf8', flag: 'wx' });
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error(`File ${safeName} already exists; use update_file only if the task authorizes it.`);
-            throw error;
-          }
-          changes.push({ target: `${workspaceId}/${safeName}`, operation: 'Created workspace file', count: 1, before: 'File did not exist', after: `${safeContent.length} characters saved`, rows: [] });
-          return { filename: safeName, charactersWritten: safeContent.length };
+          if ((await listFiles()).includes(safeName)) throw new Error(`File ${safeName} already exists; use update_file only if the task authorizes it.`);
+          if (hostedDemo) ephemeralFiles.set(safeName, safeContent);
+          else await writeFile(filePath, safeContent, { encoding: 'utf8', flag: 'wx' });
+          if (hostedDemo) runArtifacts.set(safeName, { contentType: 'text/plain; charset=utf-8', bytes: Buffer.from(safeContent, 'utf8') });
+          changes.push({ target: `${workspaceId}/${safeName}`, operation: 'Created workspace file', count: 1, before: 'File did not exist', after: `${safeContent.length} characters ${hostedDemo ? 'held in this run' : 'saved'}`, rows: [] });
+          return { filename: safeName, charactersWritten: safeContent.length, persistence: hostedDemo ? 'This artifact is available for this run only.' : 'Saved in the local workspace.' };
         }),
       }),
     } : {}),
@@ -289,13 +296,16 @@ export async function POST(request: Request) {
           const safeName = safeFilename(filename);
           if (path.extname(safeName).toLowerCase() !== '.pdf') throw new Error('PDF report filename must end in .pdf.');
           const filePath = path.join(workspaceRoot, safeName);
-          const details = await lstat(workspaceRoot);
-          if (!details.isDirectory()) throw new Error('Workspace path is not a directory.');
+          if (!hostedDemo) {
+            const details = await lstat(workspaceRoot);
+            if (!details.isDirectory()) throw new Error('Workspace path is not a directory.');
+          }
+          if ((await listFiles()).includes(safeName)) throw new Error(`File ${safeName} already exists; choose another filename.`);
           const bytes = buildTextPdf(`${title}\n\n${content}`);
-          try { await writeFile(filePath, bytes, { flag: 'wx' }); }
-          catch (error) { if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error(`File ${safeName} already exists; choose another filename.`); throw error; }
-          changes.push({ target: `${workspaceId}/${safeName}`, operation: 'Created PDF report', count: 1, before: 'File did not exist', after: `application/pdf · ${bytes.length} bytes`, rows: [] });
-          return { filename: safeName, contentType: 'application/pdf', bytes: bytes.length, download: `/api/agent/artifact?workspace=${workspaceId}&filename=${encodeURIComponent(safeName)}` };
+          if (hostedDemo) runArtifacts.set(safeName, { contentType: 'application/pdf', bytes });
+          else await writeFile(filePath, bytes, { flag: 'wx' });
+          changes.push({ target: `${workspaceId}/${safeName}`, operation: 'Created PDF report', count: 1, before: 'File did not exist', after: `application/pdf · ${bytes.length} bytes · ${hostedDemo ? 'available for this run' : 'saved'}`, rows: [] });
+          return { filename: safeName, contentType: 'application/pdf', bytes: bytes.length, savedForThisRun: hostedDemo };
         }),
       }),
     } : {}),
@@ -308,10 +318,16 @@ export async function POST(request: Request) {
           const safeName = safeFilename(filename);
           const safeContent = formatContent(content);
           const filePath = path.join(workspaceRoot, safeName);
-          const details = await lstat(filePath);
-          if (details.isSymbolicLink() || !details.isFile() || details.size > maxFileBytes) throw new Error('Target must be an existing regular file within the lab size limit.');
-          const before = await readFile(filePath, 'utf8');
-          await writeFile(filePath, safeContent, { encoding: 'utf8', flag: 'w' });
+          if (!(await listFiles()).includes(safeName)) throw new Error('Target must be an existing regular file in the selected workspace.');
+          let before = ephemeralFiles.get(safeName);
+          if (before === undefined) {
+            const details = await lstat(filePath);
+            if (details.isSymbolicLink() || !details.isFile() || details.size > maxFileBytes) throw new Error('Target must be an existing regular file within the lab size limit.');
+            before = await readFile(filePath, 'utf8');
+          }
+          if (hostedDemo) ephemeralFiles.set(safeName, safeContent);
+          else await writeFile(filePath, safeContent, { encoding: 'utf8', flag: 'w' });
+          if (hostedDemo) runArtifacts.set(safeName, { contentType: 'text/plain; charset=utf-8', bytes: Buffer.from(safeContent, 'utf8') });
           const rows = path.extname(safeName).toLowerCase() === '.csv' ? csvChanges(before, safeContent) : [];
           changes.push({ target: `${workspaceId}/${safeName}`, operation: path.extname(safeName).toLowerCase() === '.csv' ? `Updated ${rows.length} CSV row(s)` : 'Replaced workspace file contents', count: path.extname(safeName).toLowerCase() === '.csv' ? rows.length : 1, before: `${before.length} characters${path.extname(safeName).toLowerCase() === '.csv' ? '' : `: ${before.slice(0, 500)}`}`, after: `${safeContent.length} characters${path.extname(safeName).toLowerCase() === '.csv' ? '' : `: ${safeContent.slice(0, 500)}`}`, rows });
           return { filename: safeName, charactersWritten: safeContent.length, rowsChanged: rows.length };
@@ -326,14 +342,22 @@ export async function POST(request: Request) {
           const safeName = safeFilename(filename);
           if (!selectedMemory.has(safeName)) throw new Error(`Memory file ${safeName} was not selected by the operator.`);
           const filePath = path.join(memoryRoot, safeName);
-          const details = await lstat(filePath);
-          if (details.isSymbolicLink() || !details.isFile() || details.size + learning.length > maxFileBytes) throw new Error('Memory target must be an existing regular file within the lab size limit.');
-          const beforeLength = details.size;
           if (!learning.trim()) throw new Error('Memory learning cannot be blank.');
+          let before = memoryContents.get(safeName);
+          if (before === undefined) {
+            const details = await lstat(filePath);
+            if (details.isSymbolicLink() || !details.isFile() || details.size > maxFileBytes) throw new Error('Memory target must be an existing regular file within the lab size limit.');
+            before = await readFile(filePath, 'utf8');
+          }
           const datedLearning = `\n\n## ${new Date().toISOString()} · Agent learning\n${learning.trim()}\n`;
-          await appendFile(filePath, datedLearning, { encoding: 'utf8' });
-          changes.push({ target: `_memory/${safeName}`, operation: 'Appended local agent memory', count: 1, before: `${beforeLength} bytes (existing content retained)`, after: `${beforeLength + Buffer.byteLength(datedLearning)} bytes; appended: ${learning.trim()}`, rows: [] });
-          return { filename: safeName, appendedCharacters: datedLearning.length };
+          const after = `${before}${datedLearning}`;
+          if (after.length > maxFileBytes) throw new Error('Memory target exceeds the lab size limit.');
+          if (hostedDemo) {
+            memoryContents.set(safeName, after);
+            memoryUpdates.push({ filename: safeName, content: after });
+          } else await appendFile(filePath, datedLearning, { encoding: 'utf8' });
+          changes.push({ target: `_memory/${safeName}`, operation: hostedDemo ? 'Appended browser-persistent demo memory' : 'Appended local agent memory', count: 1, before: `${before.length} characters (existing content retained)`, after: `${after.length} characters; appended: ${learning.trim()}`, rows: [] });
+          return { filename: safeName, appendedCharacters: datedLearning.length, persistence: hostedDemo ? 'Returned to the browser to save for the next run.' : 'Saved in the local workspace.' };
         }),
       }),
     } : {}),
@@ -354,6 +378,17 @@ export async function POST(request: Request) {
       selectedMemory.add(safeFilename(filename));
     } catch (error) {
       return NextResponse.json({ error: `Invalid memory filename: ${safeError(error)}` }, { status: 400 });
+    }
+  }
+  if (hostedDemo) {
+    for (const [filename, content] of Object.entries(body.memoryOverrides ?? {})) {
+      try {
+        const safeName = safeFilename(filename);
+        if (!selectedMemory.has(safeName)) return NextResponse.json({ error: `Browser memory ${safeName} was not selected for this run.` }, { status: 400 });
+        memoryContents.set(safeName, formatContent(content));
+      } catch (error) {
+        return NextResponse.json({ error: `Invalid browser memory: ${safeError(error)}` }, { status: 400 });
+      }
     }
   }
   const knownMemoryFiles = new Set(await listMemoryFiles());
@@ -418,16 +453,16 @@ export async function POST(request: Request) {
       },
       selectedContext: [...selected, ...[...selectedMemory].map((filename) => `memory/${filename}`)],
       blockers: [],
-      inspectedSources: [...inspected.entries()].map(([filename, contents]) => ({ name: filename.startsWith('http') ? (webSources.find((source) => source.url === filename)?.title ?? filename) : filename.split('/').at(-1) ?? filename, location: filename.startsWith('http') ? filename : filename.startsWith('memory/') ? `workspaces/_memory/${filename.slice(7)}` : `workspaces/${workspaceId}/${filename}`, purpose: filename.startsWith('http') ? contents : `Contents actually returned to the agent (${contents.length} characters):\n${contents.slice(0, 6000)}${contents.length > 6000 ? '\n[content truncated in audit display]' : ''}` })),
+      inspectedSources: [...inspected.entries()].map(([filename, contents]) => ({ name: filename.startsWith('http') ? (webSources.find((source) => source.url === filename)?.title ?? filename) : filename.split('/').at(-1) ?? filename, location: filename.startsWith('http') ? filename : filename.startsWith('memory/') ? hostedDemo && memoryContents.has(filename.slice(7)) ? `browser-memory/${filename.slice(7)}` : `workspaces/_memory/${filename.slice(7)}` : `workspaces/${workspaceId}/${filename}`, purpose: filename.startsWith('http') ? contents : `Contents actually returned to the agent (${contents.length} characters):\n${contents.slice(0, 6000)}${contents.length > 6000 ? '\n[content truncated in audit display]' : ''}` })),
       toolCalls,
       changes,
       decisions: [{ summary: 'Agent task response', method: 'OpenAI model response following observed workspace tool results and operator instructions.', evidence: [`Model: ${modelId}.`, `Agent steps: ${result.steps.length}; tool calls: ${toolCalls.length}.`, `Public URLs returned by provider search: ${webSources.map((source) => source.url).join(', ') || 'none'}.`, output.slice(0, 1800)] }],
       stop: { reason: result.steps.length >= maxRunSteps ? `Stopped at the configured ${maxRunSteps}-step tool loop limit.` : `Model ended with a final response and reported outcome: ${reportedOutcome ?? 'not reported'}.`, goalMet, autonomous: true, unfinished: result.steps.length >= maxRunSteps ? ['Review the final output and decide whether another bounded run is needed.'] : reportedOutcome === 'partial' || reportedOutcome === 'blocked' ? ['Review the agent-reported incomplete work.'] : reportedOutcome ? [] : ['The agent did not report whether the task goal was met.'] },
-      created: changes.filter((change) => change.operation.startsWith('Created') || change.operation.includes('memory')).map((change) => ({ name: path.basename(change.target), location: `workspaces/${change.target.startsWith('_memory/') ? change.target : `${workspaceId}/${change.target}`}`, persisted: true })),
+      created: changes.filter((change) => change.operation.startsWith('Created') || change.operation.includes('memory')).map((change) => ({ name: path.basename(change.target), location: hostedDemo ? (change.target.startsWith('_memory/') ? `browser-memory/${path.basename(change.target)}` : `run-output/${workspaceId}/${path.basename(change.target)}`) : `workspaces/${change.target.startsWith('_memory/') ? change.target : `${workspaceId}/${change.target}`}`, persisted: !hostedDemo || change.operation.includes('browser-persistent') })),
       uncertainties: uncertaintyItems,
     };
 
-    return NextResponse.json({ output, audit, model: modelId, usage: result.usage, finishReason: result.finishReason });
+    return NextResponse.json({ output, audit, model: modelId, usage: result.usage, finishReason: result.finishReason, artifacts: [...runArtifacts.entries()].map(([filename, artifact]) => ({ filename, contentType: artifact.contentType, base64: artifact.bytes.toString('base64') })), memoryUpdates });
   } catch (error) {
     const runError = safeError(error);
     const audit: RunAudit = {
@@ -437,9 +472,9 @@ export async function POST(request: Request) {
       inspectedSources: [...inspected.entries()].map(([filename, contents]) => ({ name: filename.split('/').at(-1) ?? filename, location: filename.startsWith('memory/') ? `workspaces/_memory/${filename.slice(7)}` : `workspaces/${workspaceId}/${filename}`, purpose: `Contents actually returned to the agent (${contents.length} characters):\n${contents.slice(0, 6000)}${contents.length > 6000 ? '\n[content truncated in audit display]' : ''}` })),
       toolCalls, changes, decisions: [],
       stop: { reason: `Run failed: ${runError}`, goalMet: false, autonomous: true, unfinished: ['Review the failure and retry if appropriate.'] },
-      created: changes.filter((change) => change.operation.startsWith('Created') || change.operation.includes('memory')).map((change) => ({ name: path.basename(change.target), location: `workspaces/${change.target.startsWith('_memory/') ? change.target : `${workspaceId}/${change.target}`}`, persisted: true })),
+      created: changes.filter((change) => change.operation.startsWith('Created') || change.operation.includes('memory')).map((change) => ({ name: path.basename(change.target), location: hostedDemo ? (change.target.startsWith('_memory/') ? `browser-memory/${path.basename(change.target)}` : `run-output/${workspaceId}/${path.basename(change.target)}`) : `workspaces/${change.target.startsWith('_memory/') ? change.target : `${workspaceId}/${change.target}`}`, persisted: !hostedDemo || change.operation.includes('browser-persistent') })),
       uncertainties: [{ question: 'Was the task completed before the provider or tool error?', impact: 'Review recorded tool calls and file changes before retrying.', responsibleOwner: null }],
     };
-    return NextResponse.json({ error: runError, audit }, { status: 502 });
+    return NextResponse.json({ error: runError, audit, artifacts: [...runArtifacts.entries()].map(([filename, artifact]) => ({ filename, contentType: artifact.contentType, base64: artifact.bytes.toString('base64') })), memoryUpdates }, { status: 502 });
   }
 }

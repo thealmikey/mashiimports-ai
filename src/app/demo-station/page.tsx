@@ -8,8 +8,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { GUIDED_DEMOS } from '@/data/guided-demos';
 import { DemoStationNavigator, type DemoStationQuestionGroup } from '@/components/DemoStationNavigator';
 
-export const instant = false;
-const deploymentVariant = process.env.NEXT_PUBLIC_MASHI_DEMO_VARIANT;
+const liveLabBase = process.env.NEXT_PUBLIC_LIVE_LAB_URL?.replace(/\/$/, '');
+const liveLabHref = (query: string) => `${liveLabBase ?? ''}/lab?${query}`;
 
 const playback = {
   memory: {
@@ -45,6 +45,17 @@ const playback = {
 } as const;
 
 const interviewQuestionGroups: DemoStationQuestionGroup[] = [
+  {
+    title: 'Defense Mastery · 11 min', description: 'Concept interview across the full course: agents, trajectories, setup, and direction.',
+    questions: [
+      { id: 'agent-definition', time: '00:00–02:00', question: 'What is an agent, and how is it different from chat?', quickAnswer: 'An agent uses a model, instructions, context, and tools to pursue a goal and check its work.', searchText: 'Defense Mastery certification course agent definition chat completion goal plan tools trajectory learning', keywords: ['Mastery interview', 'agent', 'LLM', 'tools', 'goal'] },
+      { id: 'feedback-audit', time: '02:00–04:00', question: 'How do you read an agent trajectory?', quickAnswer: 'Follow observations, tool inputs, tool results, retries, decisions, and the stop reason in order.', searchText: 'trajectory trace tool call result observe recover failure attempts steps stop decision execution path', keywords: ['trajectory', 'trace', 'tool result', 'recovery'] },
+      { id: 'brain-memory', time: '04:00–05:30', question: 'What is in the agent’s brain and memory?', quickAnswer: 'The model reasons from its training; current context and explicitly stored memory supply project-specific facts.', searchText: 'agent brain prompt context memory selected files durable external memory what model knows', keywords: ['brain', 'memory', 'context window', 'state'] },
+      { id: 'context-package', time: '05:30–07:00', question: 'How do instructions and context shape its behavior?', quickAnswer: 'Instructions define rules and output expectations. Context provides evidence. Test changes one at a time.', searchText: 'effective instructions system prompt context data source leverage test isolate one variable', keywords: ['instructions', 'context', 'prompt', 'evidence'] },
+      { id: 'workspace-tools', time: '07:00–09:00', question: 'How do workspace, permissions, and tools affect the task?', quickAnswer: 'The workspace bounds what the agent can inspect or change; missing tools or permissions should become explicit blockers.', searchText: 'workspace tools environment permissions applications access capabilities missing tool blocked path', keywords: ['workspace', 'permissions', 'tools', 'capability'] },
+      { id: 'future-close', time: '09:00–11:00', question: 'How do you direct an agent toward real work?', quickAnswer: 'Give it a bounded goal, relevant evidence, necessary tools, clear limits, and a reviewable definition of done.', searchText: 'direct agent real work task definition success check review output human judgment business process', keywords: ['direction', 'real work', 'goal', 'success criteria'] },
+    ],
+  },
   {
     title: 'Task and agent', description: 'The goal, agent behavior, and completed work.',
     questions: [
@@ -110,12 +121,17 @@ export default async function DemoStationPage() {
         <div className="flex flex-wrap gap-2">
           <Button asChild><Link href="#question-map">Jump to interview question <ArrowDown className="ml-2 h-4 w-4" /></Link></Button>
           <Button asChild variant="outline"><Link href="/">Back to homepage</Link></Button>
-          {deploymentVariant !== 'saved-examples' && <Button asChild variant="outline"><Link href="/lab?demo=memory"><Play className="mr-2 h-4 w-4" />Open live Agent Lab</Link></Button>}
+          <Button asChild variant="outline"><Link href={liveLabHref('demo=memory')} target={liveLabBase ? '_blank' : undefined} rel={liveLabBase ? 'noreferrer' : undefined}><Play className="mr-2 h-4 w-4" />Open live Agent Lab</Link></Button>
         </div>
       </header>
 
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Card><CardHeader className="pb-2"><CardTitle className="text-base">Defense Mastery · ~11 min</CardTitle><CardDescription>Ideas from every course lesson: agents, brains, trajectories, tools, and direction.</CardDescription></CardHeader><CardContent><p className="text-xs text-muted-foreground">Use this path for questions about the concepts behind agentic work.</p></CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-base">Defense Interview · ~21 min</CardTitle><CardDescription>Your capstone: task choice, agent setup, evidence, misses, and improvements.</CardDescription></CardHeader><CardContent><p className="text-xs text-muted-foreground">Use this path to explain what you built and how you changed the setup.</p></CardContent></Card>
+      </div>
+
       <Card id="question-map" className="scroll-mt-20">
-        <CardHeader><CardTitle>Search the example index</CardTitle><CardDescription>Search questions, short answers, evidence, tool names, and customer use cases. Filter by category or follow the 21-minute interview order.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Search the example index</CardTitle><CardDescription>Search questions, short answers, evidence, tool names, and customer use cases. Filter by category or follow either interview’s timed path.</CardDescription></CardHeader>
         <CardContent><DemoStationNavigator groups={interviewQuestionGroups} /></CardContent>
       </Card>
 
@@ -155,8 +171,10 @@ export default async function DemoStationPage() {
           <CardContent className="space-y-4">
             <p className="text-sm">Workspace setup determines what the agent can reach, change, and create. A PDF request cannot succeed if no PDF-generation tool is available.</p>
             {renderPair('workspace', 'Fix missing PDF capability', playback.workspace, runResults.workspace)}
-          <Button asChild variant="outline"><Link href="/artifacts/shipment-review-verified.pdf">Download verified PDF artifact</Link></Button>
-            {deploymentVariant !== 'saved-examples' && <div className="flex flex-wrap gap-2"><Button asChild variant="outline"><Link href="/lab?demo=workspace">Open PDF capability comparison</Link></Button><Button asChild variant="outline"><Link href="/lab?demo=source-constraints">Open source-constraint comparison</Link></Button></div>}
+          {process.env.NODE_ENV !== 'production' && (
+  <Button asChild variant="outline"><Link href="/api/demo-station/artifact">Download verified PDF artifact</Link></Button>
+)}
+            <div className="flex flex-wrap gap-2"><Button asChild variant="outline"><Link href={liveLabHref('scenario=workspace-read-only')} target={liveLabBase ? '_blank' : undefined} rel={liveLabBase ? 'noreferrer' : undefined}>Run missing-PDF challenge live</Link></Button><Button asChild variant="outline"><Link href={liveLabHref('scenario=source-constraint-weak')} target={liveLabBase ? '_blank' : undefined} rel={liveLabBase ? 'noreferrer' : undefined}>Run source-constraint challenge live</Link></Button></div>
           </CardContent>
         </Card>
       </section>
@@ -176,7 +194,7 @@ export default async function DemoStationPage() {
                 ['Uncertain + stop', 'Open question, impact, unknown owner, and stop reason.'],
               ].map(([title, detail]) => <div key={title} className="rounded-lg border p-3"><h3 className="text-sm font-semibold">{title}</h3><p className="mt-1 text-xs text-muted-foreground">{detail}</p></div>)}
             </div>
-            {deploymentVariant !== 'saved-examples' && <Button asChild variant="outline"><Link href="/lab?demo=source-constraints">Open the live audit interface</Link></Button>}
+            <Button asChild variant="outline"><Link href={liveLabHref('demo=source-constraints')} target={liveLabBase ? '_blank' : undefined} rel={liveLabBase ? 'noreferrer' : undefined}>Open the live audit interface</Link></Button>
           </CardContent>
         </Card>
       </section>
@@ -191,7 +209,7 @@ export default async function DemoStationPage() {
               {renderPair('source-constraints', 'Test the company-only source constraint', playback['source-constraints'], runResults['source-constraints'])}
               <div className="flex flex-wrap gap-3 text-sm"><a className="text-primary underline underline-offset-4" href="https://www.kra.go.ke/individual/importing/learn-about-importation/how-to-import" target="_blank" rel="noreferrer">KRA import guidance used in run A</a><a className="text-primary underline underline-offset-4" href="https://www.kebs.org/wp-content/uploads/2026/01/PVoC-Manual-v14-Editing-12112025.pdf#page=4" target="_blank" rel="noreferrer">KEBS PVoC Manual used in run A</a></div>
             </div>
-            {deploymentVariant !== 'saved-examples' && <div className="flex flex-wrap gap-2">{['memory', 'instructions', 'context', 'workspace', 'source-constraints'].map((id) => <Button key={id} asChild size="sm" variant="outline"><Link href={`/lab?demo=${id}`}>{id === 'source-constraints' ? 'Source constraint' : id[0].toUpperCase() + id.slice(1)} live run</Link></Button>)}</div>}
+            <div className="flex flex-wrap gap-2">{['memory', 'instructions', 'context', 'workspace', 'source-constraints'].map((id) => <Button key={id} asChild size="sm" variant="outline"><Link href={liveLabHref(`demo=${id}`)} target={liveLabBase ? '_blank' : undefined} rel={liveLabBase ? 'noreferrer' : undefined}>{id === 'source-constraints' ? 'Source constraint' : id[0].toUpperCase() + id.slice(1)} live run</Link></Button>)}</div>
           </CardContent>
         </Card>
       </section>
@@ -254,6 +272,7 @@ function renderPair(demoId: string, title: string, example: { question: string; 
             <section key={label} className="min-w-0 rounded-md bg-muted/40 p-3">
               <div className="flex flex-wrap items-center gap-2"><h4 className="text-xs font-bold uppercase tracking-wide">Version {label}</h4>{scenario && <Badge variant="outline">{scenario.label}</Badge>}</div>
               <p className="mt-2 whitespace-pre-wrap break-words text-sm">{runResults?.[index] ? extractAnswer(runResults[index]!) : answer}</p>
+              {scenario && <Button asChild size="sm" variant="outline" className="mt-3"><Link href={liveLabHref(`scenario=${scenario.id}`)} target={liveLabBase ? '_blank' : undefined} rel={liveLabBase ? 'noreferrer' : undefined}>Load this version in Live Lab <Play className="ml-2 h-3 w-3" /></Link></Button>}
               {runResults?.[index] && <details open className="mt-3 rounded border bg-background p-3 text-xs">
                 <summary className="cursor-pointer font-semibold">Show full response and audit trail</summary>
                 <pre className="mt-3 max-h-[32rem] overflow-auto whitespace-pre-wrap break-words">{runResults[index]}</pre>

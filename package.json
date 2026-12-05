@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build --webpack",
+    "build": "next build",
     "start": "next start",
     "lint": "eslint"
   },
@@ -33,9 +33,9 @@
     "cn": "^0.4.0",
     "date-fns": "^4.4.0",
     "lucide-react": "^1.88.0",
-    "next": "16.5.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
+    "next": "15.5.29",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
     "recharts": "^3.11.3",
     "shadcn": "^4.24.1",
     "tailwind-merge": "^3.7.3",
@@ -45,11 +45,12 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^10",
-    "eslint-config-next": "16.5.0",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.29",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "typescript-eslint": "^8"
   }
 }
