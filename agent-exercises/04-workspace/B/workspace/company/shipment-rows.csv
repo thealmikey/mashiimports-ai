@@ -1,0 +1,4 @@
+row_id,client,origin,product,hs_code,status
+IMP-001,Client Alpha,China,Treadmill,9506.91,needs PVoC certificate
+IMP-002,Client Beta,China,Elliptical,9506.91,awaiting invoice
+IMP-003,,UAE,Exercise bike,9506.91,owner unresolved

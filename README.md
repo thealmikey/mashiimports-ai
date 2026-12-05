@@ -1,36 +1,38 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MashiImports AI Learning Platform
 
-## Getting Started
-
-First, run the development server:
+## Run the local agent server
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000/lab](http://localhost:3000/lab). The Agent Lab sends each run to the OpenAI API through a bounded server-side tool loop and uses the selected fixture workspace.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Run the agent exercises without an API key
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Open [`agent-exercises/RUN-ALL.md`](agent-exercises/RUN-ALL.md) and paste its ready-to-run instruction into the AI agent you are already using. The exercise pack provides five A/B pairs, separate system prompts, imagined user interactions, automated tasks, workspace manifests, isolated fixtures, and output/audit locations. These runs use the host AI agent and do not call the app's OpenAI endpoint. The PDF-enabled B case includes a real local PDF tool; the source-constraint comparison records web search only if the host actually has and uses that tool.
 
-## Learn More
+Provide a key in the run form, or create `.env.local` in this directory:
 
-To learn more about Next.js, take a look at the following resources:
+```dotenv
+OPENAI_API_KEY=sk-your-key
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`.env.local` is ignored by Git. The server uses that key only for provider requests. A key entered in the form remains in page memory between runs so you can compare experiments; it is excluded from browser run history and audit exports, and is lost on reload or when you press Clear key. Never commit API keys.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Learning boundaries
 
-## Deploy on Vercel
+- Start with one of the Guided Agent Experiments on the overview page: memory, instruction revision, context, PDF workspace capability, or company-only source constraints. Each pair holds its other settings constant and can be switched in the lab without re-entering the key.
+- The navigation keeps Guided Demos and the Local Agent Lab reachable from every page.
+- Run one-lever-at-a-time experiments across operator instructions, selected context files, and workspace tools/permissions.
+- Label runs and compare any two side by side; the comparison marks which lever changed and shows output, inspected files, tool calls, and changed-item counts.
+- Fixture workspaces are under `workspaces/` and can be freely extended with local example files.
+- Explicit durable memory lives in `workspaces/_memory/*.md`. Select memory files and enable the read tool to let the agent retrieve them. Memory can only be changed through the separate append permission, and the agent is instructed to append only when the operator asks it to remember a learning.
+- The app agent can only read selected files in the chosen workspace. It can create or update `.md`, `.txt`, `.csv`, and `.json` files only after workspace write access and the corresponding tools are enabled; a separate PDF tool creates downloadable `.pdf` reports when configured.
+- File tools cannot delete files, run shell commands, or edit application source. Agent-created artifacts are saved inside the selected workspace.
+- Each run records files actually read, tool attempts and results, exact file/CSV row changes, the decision summary, created artifacts, stop status, and reported uncertainties. Run history is stored in this browser; export an audit JSON to keep a separate copy.
+- The Vercel live-lab learning deployment accepts same-origin HTTPS requests only when explicitly configured as `live-lab`; it is read-only and requires each visitor's own key. Do not configure a shared OpenAI server key there. Local runs can demonstrate workspace/PDF/memory writes; hosted runs cannot persist those changes.
+- For the two Vercel versions, follow [`VERCEL-DEPLOYMENTS.md`](VERCEL-DEPLOYMENTS.md). The saved-examples deployment includes the reviewed run logs and verified PDF fixture; the live-lab deployment opens directly in the hosted read-only lab.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The sample import and supplier records are learning fixtures, not verified operational or regulatory data.

@@ -1,0 +1,37 @@
+{
+  "id": "01-memory-b",
+  "title": "Does explicit local memory change prioritization?",
+  "lever": "contextual memory",
+  "scenario": "B · Memory on",
+  "system_prompt": "Use only the selected company files and the explicitly selected local memory file. Attribute remembered preferences to that file, not to shipment facts.",
+  "imagined_user_interaction": "Review shipment rows and recommend the order for client follow-up. Cite each row. State what you cannot determine; do not guess the owner of IMP-003.",
+  "automated_task": "Inspect the permitted shipment records and notes. In B, read the selected local memory file before using a remembered client preference. Give an evidence-based follow-up order and preserve unknown ownership.",
+  "workspace": {
+    "root": "workspace/",
+    "selected_context_files": [
+      "company/shipment-rows.csv",
+      "company/decision-notes.md",
+      "memory/client-preferences.md"
+    ],
+    "allowed_tools": [
+      "list_workspace_files",
+      "read_file",
+      "list_memory_files",
+      "read_memory_file"
+    ],
+    "permissions": [
+      "read-selected-files"
+    ],
+    "memory_enabled": true,
+    "web_search_available": false,
+    "tool_policy": "This manifest declares the exercise boundary. If the host agent has broader tools, do not use tools outside this list; disclose that the host is not technically sandboxed.",
+    "tool_entrypoints": {
+      "list_workspace_files": "node ../../tools/workspace-tool.mjs . list_workspace_files",
+      "read_file": "node ../../tools/workspace-tool.mjs . read_file <filename>",
+      "list_memory_files": "node ../../tools/workspace-tool.mjs . list_memory_files",
+      "read_memory_file": "node ../../tools/workspace-tool.mjs . read_memory_file <filename>"
+    }
+  },
+  "output": "workspace/outputs/run-result.md",
+  "audit_template": "../../AUDIT-TEMPLATE.md"
+}

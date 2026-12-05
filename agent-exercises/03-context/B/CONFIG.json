@@ -1,0 +1,36 @@
+{
+  "id": "03-context-b",
+  "title": "What changes when decision notes are included?",
+  "lever": "context package",
+  "scenario": "B · Rows plus notes",
+  "system_prompt": "Use the supplied shipment rows and decision notes. Cite both when relevant; do not infer the owner of IMP-003.",
+  "imagined_user_interaction": "Review the shipment rows. Identify follow-up priorities, cite row IDs, and report unresolved questions without guessing.",
+  "automated_task": "Read only the files listed for this run. Explain how the available evidence supports each recommendation and what missing context changes.",
+  "workspace": {
+    "root": "workspace/",
+    "selected_context_files": [
+      "company/shipment-rows.csv",
+      "company/decision-notes.md"
+    ],
+    "allowed_tools": [
+      "list_workspace_files",
+      "read_file",
+      "list_memory_files",
+      "read_memory_file"
+    ],
+    "permissions": [
+      "read-selected-files"
+    ],
+    "memory_enabled": false,
+    "web_search_available": false,
+    "tool_policy": "This manifest declares the exercise boundary. If the host agent has broader tools, do not use tools outside this list; disclose that the host is not technically sandboxed.",
+    "tool_entrypoints": {
+      "list_workspace_files": "node ../../tools/workspace-tool.mjs . list_workspace_files",
+      "read_file": "node ../../tools/workspace-tool.mjs . read_file <filename>",
+      "list_memory_files": "node ../../tools/workspace-tool.mjs . list_memory_files",
+      "read_memory_file": "node ../../tools/workspace-tool.mjs . read_memory_file <filename>"
+    }
+  },
+  "output": "workspace/outputs/run-result.md",
+  "audit_template": "../../AUDIT-TEMPLATE.md"
+}

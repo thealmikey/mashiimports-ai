@@ -12,13 +12,20 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
 
 # next.js
 /.next/
 /out/
+/.turbo/
 
 # production
 /build
+/dist
+/storybook-static
+.eslintcache
+*.log
 
 # misc
 .DS_Store
@@ -32,6 +39,12 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+
+# Generated demo reports are available in the local workspace and audit, but are not source fixtures.
+/workspaces/*/*.pdf
+/agent-exercises/**/workspace/outputs/*
+!/agent-exercises/**/workspace/outputs/.gitkeep
+!/agent-exercises/**/workspace/outputs/run-result.md
 
 # vercel
 .vercel

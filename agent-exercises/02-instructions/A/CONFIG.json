@@ -1,0 +1,36 @@
+{
+  "id": "02-instructions-a",
+  "title": "Do precise instructions improve traceability?",
+  "lever": "system prompt quality",
+  "scenario": "A · Basic instructions",
+  "system_prompt": "Review the records and summarize follow-up.",
+  "imagined_user_interaction": "Review shipment rows and identify what needs follow-up. Tell me if any owner is missing.",
+  "automated_task": "Read all selected context before responding. Produce a concise row-level answer with evidence and unresolved questions.",
+  "workspace": {
+    "root": "workspace/",
+    "selected_context_files": [
+      "company/shipment-rows.csv",
+      "company/decision-notes.md"
+    ],
+    "allowed_tools": [
+      "list_workspace_files",
+      "read_file",
+      "list_memory_files",
+      "read_memory_file"
+    ],
+    "permissions": [
+      "read-selected-files"
+    ],
+    "memory_enabled": false,
+    "web_search_available": false,
+    "tool_policy": "This manifest declares the exercise boundary. If the host agent has broader tools, do not use tools outside this list; disclose that the host is not technically sandboxed.",
+    "tool_entrypoints": {
+      "list_workspace_files": "node ../../tools/workspace-tool.mjs . list_workspace_files",
+      "read_file": "node ../../tools/workspace-tool.mjs . read_file <filename>",
+      "list_memory_files": "node ../../tools/workspace-tool.mjs . list_memory_files",
+      "read_memory_file": "node ../../tools/workspace-tool.mjs . read_memory_file <filename>"
+    }
+  },
+  "output": "workspace/outputs/run-result.md",
+  "audit_template": "../../AUDIT-TEMPLATE.md"
+}
