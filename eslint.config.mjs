@@ -1,5 +1,6 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
+import jsxA11y from "eslint-plugin-jsx-a11y";
 
 const eslintConfig = defineConfig([
   globalIgnores([
@@ -10,6 +11,9 @@ const eslintConfig = defineConfig([
   ]),
   ...tseslint.configs.recommended,
   {
+    plugins: {
+      "jsx-a11y": jsxA11y,
+    },
     rules: {
       "react/no-unknown-property": "off",
       "react/react-in-jsx-scope": "off",
