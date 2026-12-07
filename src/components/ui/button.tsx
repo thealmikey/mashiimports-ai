@@ -1,3 +1,5 @@
+'use client';
+
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import type { ReactElement } from "react"
 import { cva, type VariantProps } from "class-variance-authority"

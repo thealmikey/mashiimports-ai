@@ -1,3 +1,5 @@
+'use client';
+
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ArrowRight, BookOpenCheck, Brain, ClipboardList, Database, FileSearch, Play, ShieldCheck, Wrench } from 'lucide-react';
