@@ -50,7 +50,7 @@ export default function LocalAgentLabPage() {
   const [prompt, setPrompt] = useState('Review the shipment rows. Identify records that need follow-up, update no data unless I explicitly ask, and tell me what you cannot determine.');
   const [automatedTask, setAutomatedTask] = useState('Inspect the selected shipment rows and notes. Return an evidence-based summary and identify unresolved ownership without guessing.');
   const [apiKey, setApiKey] = useState('');
-  const [model, setModel] = useState('gpt-5.5');
+  const [model, setModel] = useState('openai/gpt-4o');
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState('');
   const [output, setOutput] = useState('');
@@ -255,11 +255,11 @@ export default function LocalAgentLabPage() {
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)] xl:gap-6">
         <div className="min-w-0 space-y-5 sm:space-y-6">
           <Card>
-            <CardHeader id="step-1" className="scroll-mt-20"><CardTitle>1 · Connect model</CardTitle><CardDescription>Enter your OpenAI key in this screen. It stays in this page’s memory for repeated runs and is never added to run history.</CardDescription></CardHeader>
+            <CardHeader id="step-1" className="scroll-mt-20"><CardTitle>1 · Connect model</CardTitle><CardDescription>Enter your OpenAI or OpenRouter key. It stays in this page's memory for repeated runs and is never added to run history.</CardDescription></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2"><Label htmlFor="openai-key">OpenAI API key</Label><Input id="openai-key" type="password" autoComplete="new-password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={hasServerKey ? 'Using server key; optional override' : 'Paste your OpenAI API key'} /></div>
-                <div className="space-y-2"><Label htmlFor="model">Model</Label><Input id="model" value={model} onChange={(event) => setModel(event.target.value)} /></div>
+                <div className="space-y-2"><Label htmlFor="openai-key">API key (OpenAI or OpenRouter)</Label><Input id="openai-key" type="password" autoComplete="new-password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={hasServerKey ? 'Using server key; optional override' : 'sk-... or sk-or-...'} /></div>
+                <div className="space-y-2"><Label htmlFor="model">Model</Label><Input id="model" value={model} onChange={(event) => setModel(event.target.value)} placeholder="e.g. openai/gpt-4o, anthropic/claude-3.5-sonnet" /></div>
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <Badge variant={apiKey || hasServerKey ? 'default' : 'outline'}>{apiKey || hasServerKey ? 'Key ready' : 'Key needed'}</Badge>

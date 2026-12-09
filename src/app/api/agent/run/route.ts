@@ -141,15 +141,15 @@ export async function POST(request: Request) {
   const selectedFiles = [...new Set((body.selectedFiles ?? []).filter((item) => typeof item === 'string'))];
   const selectedMemoryFiles = [...new Set((body.selectedMemoryFiles ?? []).filter((item) => typeof item === 'string'))];
   const enabledTools = new Set(body.enabledTools ?? []);
-  const modelId = body.model?.trim() || 'gpt-5.5';
+  const modelId = body.model?.trim() || 'openai/gpt-4o';
 
-  if (!apiKey || apiKey.length > 500 || !apiKey.startsWith('sk-')) return NextResponse.json({ error: 'Enter a valid OpenAI API key for this run.' }, { status: 400 });
+  if (!apiKey || apiKey.length > 500 || (!apiKey.startsWith('sk-') && !apiKey.startsWith('sk-or-'))) return NextResponse.json({ error: 'Enter a valid OpenAI or OpenRouter API key for this run.' }, { status: 400 });
   if (!prompt || prompt.length > 6000) return NextResponse.json({ error: 'Enter a task between 1 and 6,000 characters.' }, { status: 400 });
   if (!workspaceId) return NextResponse.json({ error: 'Choose a known workspace.' }, { status: 400 });
   if (!selectedFiles.length || selectedFiles.length > 20) return NextResponse.json({ error: 'Select at least one context file (up to 20).' }, { status: 400 });
   if (selectedMemoryFiles.length > 20) return NextResponse.json({ error: 'Select no more than 20 memory files.' }, { status: 400 });
   if (body.allowMemoryWrite && !selectedMemoryFiles.length) return NextResponse.json({ error: 'Select a memory file before enabling persistent memory append.' }, { status: 400 });
-  if (!/^[A-Za-z0-9._-]{1,100}$/.test(modelId)) return NextResponse.json({ error: 'Model name contains unsupported characters.' }, { status: 400 });
+  if (!/^[A-Za-z0-9._/-]{1,100}$/.test(modelId)) return NextResponse.json({ error: 'Model name contains unsupported characters.' }, { status: 400 });
 
   const workspaceRoot = path.resolve(process.cwd(), 'workspaces', workspaceId);
   const memoryRoot = path.resolve(process.cwd(), 'workspaces', '_memory');
@@ -172,7 +172,7 @@ export async function POST(request: Request) {
   ]
     .filter((name) => enabledTools.has(name));
   const permissions = ['read', ...(body.allowWrite ? ['workspace-write'] : []), ...(body.allowMemoryWrite ? ['memory-append'] : [])];
-  const provider = createOpenAI({ apiKey });
+  const provider = createOpenAI({ apiKey, baseURL: 'https://openrouter.ai/api/v1' });
   const automatedTask = body.automatedTask?.trim() || 'Complete the requested task using only the configured workspace, memory, and tools.';
   let sentSystemPrompt = '';
 
